@@ -376,6 +376,10 @@ def convert(source, target, kind='Chromatic', key='C', octave=None, transpose=0,
     options = [table[n['ps']] for n in playable]
     for n, opts, j in zip(playable, options, solve(playable, options, weights, rules)):
         n['el'].lyric = opts[j][0]
+    # stems up keeps triplet beams and numbers above the staff, clear of the tab
+    for n in score.recurse().notes:
+        if n.duration.tuplets:
+            n.stemDirection = 'up'
     score.write('mxl', fp=str(target))
 
     return (f'{Path(source).name}: saved as {Path(target).name}\n'
