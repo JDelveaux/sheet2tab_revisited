@@ -1,5 +1,5 @@
 """Sheet2Tab: MusicXML to harmonica tab. Notation: n blow, (n) draw, * slide in."""
-import copy, sys
+import copy, os, shutil, subprocess, sys, tempfile
 from collections import defaultdict, namedtuple
 from pathlib import Path
 import music21 as m21
@@ -360,6 +360,48 @@ def check(source, kind='Chromatic', key='C', octave=None, transpose=0):
     return f'{Path(source).name}: ' + report(harmonica(kind, key, octave), pitches, transpose)
 
 
+SAVE_AS = ['PDF', 'PDF + MXL', 'MXL']
+# MuseScore style: a little more room between the notes and the tab (in staff spaces)
+PDF_STYLE = ('<?xml version="1.0"?><museScore version="3.02"><Style>'
+             '<lyricsMinTopDistance>2.8</lyricsMinTopDistance><lyricsPosBelow x="0" y="3.6"/>'
+             '</Style></museScore>')
+
+
+def find_musescore():
+    for name in ('MuseScore4', 'MuseScore3', 'mscore4', 'mscore', 'musescore3', 'mscore3', 'musescore'):
+        if shutil.which(name):
+            return shutil.which(name)
+    spots = [Path('/Applications').glob('MuseScore*.app/Contents/MacOS/mscore')]
+    spots += [Path(os.environ[v]).glob('MuseScore*/bin/MuseScore*.exe')
+              for v in ('ProgramFiles', 'ProgramFiles(x86)') if v in os.environ]
+    found = sorted((p for spot in spots for p in spot), reverse=True)
+    return str(found[0]) if found else None
+
+
+def export(mxl, save_as):
+    """Return the saved files for one converted song, making a PDF if asked."""
+    if save_as == 'MXL':
+        return [mxl]
+    program, pdf = find_musescore(), mxl.with_suffix('.pdf')
+    if not program:
+        raise RuntimeError('PDF needs MuseScore (free at musescore.org). The .mxl file was saved.')
+    pdf.unlink(missing_ok=True)
+    env = dict(os.environ)
+    if sys.platform.startswith('linux'):
+        env['QT_QPA_PLATFORM'] = 'offscreen'
+    with tempfile.TemporaryDirectory() as tmp:
+        style = Path(tmp, 'gap.mss')
+        style.write_text(PDF_STYLE)
+        subprocess.run([program, '-S', str(style), '-o', str(pdf), str(mxl)],
+                       env=env, capture_output=True, timeout=180)
+    if not pdf.exists():
+        raise RuntimeError('MuseScore could not make the PDF. The .mxl file was saved.')
+    if save_as == 'PDF':
+        mxl.unlink()
+        return [pdf]
+    return [pdf, mxl]
+
+
 def convert(source, target, kind='Chromatic', key='C', octave=None, transpose=0, style=STYLES[0],
             weights=STYLE_PRESETS['Fewest slide changes'], rules=()):
     """Write a tabbed .mxl and return a status message."""
@@ -376,10 +418,6 @@ def convert(source, target, kind='Chromatic', key='C', octave=None, transpose=0,
     options = [table[n['ps']] for n in playable]
     for n, opts, j in zip(playable, options, solve(playable, options, weights, rules)):
         n['el'].lyric = opts[j][0]
-    # stems up keeps triplet beams and numbers above the staff, clear of the tab
-    for n in score.recurse().notes:
-        if n.duration.tuplets:
-            n.stemDirection = 'up'
     score.write('mxl', fp=str(target))
 
     return (f'{Path(source).name}: saved as {Path(target).name}\n'
@@ -534,7 +572,10 @@ def main():
     button(line, 'Open Folder', open_folder, 'right')
     button(line, 'Change\u2026', choose_folder, 'right')
     ttk.Label(line, textvariable=folder).pack(side='left')
-    ttk.Checkbutton(output, text='Open folder when done', variable=auto).pack(anchor='w', pady=(4, 0))
+    line = row(output, pady=(6, 0))
+    label(line, 'Save as:')
+    save_as = dropdown(line, SAVE_AS, 'save_as', 12)
+    ttk.Checkbutton(line, text='Open folder when done', variable=auto).pack(side='left')
 
     line = ttk.Frame(music)
     line.pack(side='bottom', fill='x', pady=(8, 0))
@@ -620,7 +661,7 @@ def main():
     def save():
         saved.update(type=kind.get(), key=key.get(), octave=octave.get(), style=view.get(),
                      open=auto.get(), folder=folder.get(),
-                     play=play.get(), own=own.get(), weights=[v.get() for v in weights])
+                     play=play.get(), save_as=save_as.get(), own=own.get(), weights=[v.get() for v in weights])
         try:
             memory.write_text(json.dumps(saved))
         except OSError:
@@ -645,7 +686,7 @@ def main():
         if rules:
             label_name = (label_name + ' my rules').strip()
         settings = (kind.get(), key.get(), None if octave.get() == 'Auto' else int(octave.get()), semitones)
-        todo, out, look = list(files), Path(folder.get()), view.get()
+        todo, out, look, fmt = list(files), Path(folder.get()), view.get(), save_as.get()
         used, done, failed = set(), 0, 0
         busy.update(on=True, stop=False)
         convert_button.config(state='disabled')
@@ -664,6 +705,10 @@ def main():
                     target = free_name(out, f, used, label_name)
                     say(convert(f, target, *settings, look, costs, rules))
                     made[f] = target
+                    root.update()
+                    saved_files = export(target, fmt)
+                    made[f] = saved_files[0]
+                    say('Files: ' + ', '.join(p.name for p in saved_files))
                 else:
                     say(check(f, *settings))
                 done += 1

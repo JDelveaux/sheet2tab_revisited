@@ -14,6 +14,7 @@ play = st.selectbox('Play style', list(s2t.STYLE_PRESETS))
 with st.expander('Experiment with your own effort numbers'):
     weights = [st.number_input(name, 0.0, 20.0, float(v), 0.5, key=f'{play} {name}') for name, v in
                zip(('Breath change', 'Slide change', 'Each hole moved'), s2t.STYLE_PRESETS[play])]
+save_as = st.selectbox('Save as', s2t.SAVE_AS)
 files = st.file_uploader('Sheet music', type=['mxl', 'musicxml', 'xml'], accept_multiple_files=True)
 
 if st.button('Convert', disabled=not files):
@@ -27,7 +28,13 @@ if st.button('Convert', disabled=not files):
             try:
                 st.text(s2t.convert(source, target, kind, key, None if octave == 'Auto' else octave,
                                      int(shift), style, weights).replace(' (click one to use it)', ''))
-                bundle.write(target, target.name)
+                try:
+                    saved = s2t.export(target, save_as)
+                except Exception as e:
+                    st.warning(f'{f.name}: {e}')
+                    saved = [target]
+                for path in saved:
+                    bundle.write(path, path.name)
                 done += 1
             except Exception as e:
                 st.error(f'{f.name}: {e}')

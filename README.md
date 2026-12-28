@@ -13,3 +13,7 @@ Notation: `4` blow, `(4)` draw, `*` slide in.
 ## Your own rules
 
 Click **Show rules file** in the program. Rules files are Python code, so only use ones from people you trust.
+
+## PDF output
+
+Saving as PDF needs the free MuseScore program (musescore.org).
