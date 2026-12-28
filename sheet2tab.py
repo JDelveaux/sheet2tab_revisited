@@ -372,7 +372,9 @@ def to_pdf(mxl, pdf):
     # The title and tempo are written by hand: the SVG converter garbles them
     speed = re.search(r'<per-minute>([^<]+)<', xml)
     xml = re.sub(r'<direction\b(?:(?!</direction>).)*?<metronome.*?</direction>', '', xml, flags=re.S)
-    engraver = verovio.toolkit()
+    # Verovio forgets where its fonts are on new threads (the web app uses them), so say each time
+    engraver = verovio.toolkit(False)
+    engraver.setResourcePath(str(Path(verovio.__file__).parent / 'data'))
     engraver.setOptions({'pageWidth': 2159, 'pageHeight': 2794, 'scale': 100, 'pageMarginTop': 220,
                          'header': 'none', 'footer': 'none', 'lyricTopMinMargin': 3.0, 'spacingSystem': 8})
     if not engraver.loadData(xml):
@@ -387,8 +389,10 @@ def to_pdf(mxl, pdf):
         renderPDF.draw(drawing, page, 0, 0)
         page.restoreState()
         if number == 1:
-            page.setFont('Times-Roman', 20)
-            page.drawCentredString(306, 752, Path(mxl).stem)
+            title = Path(mxl).stem.replace('_', ' ')
+            width = page.stringWidth(title, 'Times-Roman', 20)
+            page.setFont('Times-Roman', min(20, 20 * 540 / width))  # long titles shrink to fit
+            page.drawCentredString(306, 752, title)
             if speed:
                 page.setFont('Times-Roman', 11)
                 page.drawString(40, 734, f'Tempo: {speed[1]} BPM')
