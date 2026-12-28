@@ -335,6 +335,31 @@ def shift_name(t):
     return f'{way} {size} semitone{"s" * (size > 1)} (key changes)'
 
 
+def difficulty(table, pitches, t):
+    """(unplayable, overblows/overdraws, bends) on a diatonic, transposed by t."""
+    tabs = [table[p + t][0][0] for p in pitches if p + t in table]
+    return len(pitches) - len(tabs), sum('o' in x for x in tabs), sum("'" in x for x in tabs)
+
+
+def diatonic_report(table, pitches, current, span):
+    """Easiest transpositions: fewest ??, then overblows, then bends, then smallest change."""
+    def describe(t):
+        missing, over, bends = difficulty(table, pitches, t)
+        return (f'overblows: {over}, bends: {bends}'
+                + (f', ??: {missing}' if missing else ''))
+
+    now = difficulty(table, pitches, current)
+    text = f'At {current:+d} ({span(current)}): {describe(current)}.'
+    ranked = sorted((t for t in range(-60, 61) if difficulty(table, pitches, t) < now),
+                    key=lambda t: (difficulty(table, pitches, t), abs(t)))
+    if not ranked:
+        return text + '\nNo transposition is easier than this one.'
+    best = difficulty(table, pitches, ranked[0])[:2]
+    shifts = [t for t in ranked if difficulty(table, pitches, t)[:2] == best][:5]
+    return (text + '\nEasier transpositions (click one to use it):'
+            + ''.join(f'\n  {t:+d}  {shift_name(t)}   {describe(t)}' for t in shifts))
+
+
 def report(table, pitches, current):
     """Playability of the current transposition, with alternatives if needed."""
     if not pitches:
@@ -345,6 +370,8 @@ def report(table, pitches, current):
                      for p in (min(pitches), max(pitches)))
         return f'range {low}-{high}'
 
+    if next(iter(table.values()))[0][1] is None:  # diatonic: no hole numbers in its table
+        return diatonic_report(table, pitches, current, span)
     missing = sum(p + current not in table for p in pitches)
     if not missing:
         return f'All {len(pitches)} notes playable at {current:+d} ({span(current)}).'
