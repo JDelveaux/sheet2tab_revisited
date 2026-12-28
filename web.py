@@ -4,7 +4,9 @@ from pathlib import Path
 import streamlit as st
 import sheet2tab as s2t
 
+st.set_page_config(page_title='Sheet2Tab', page_icon='🎵')
 st.title('Sheet2Tab')
+st.caption('Turn sheet music or MIDI into harmonica tab.')
 kind = st.selectbox('Type', ['Chromatic', 'Diatonic'])
 key = st.selectbox('Key', s2t.KEYS)
 octave = st.selectbox('Hole-1 octave', ['Auto', 2, 3, 4, 5])
@@ -15,11 +17,13 @@ with st.expander('Experiment with your own effort numbers'):
     weights = [st.number_input(name, 0.0, 20.0, float(v), 0.5, key=f'{play} {name}') for name, v in
                zip(('Breath change', 'Slide change', 'Each hole moved'), s2t.STYLE_PRESETS[play])]
 save_as = st.selectbox('Save as', s2t.SAVE_AS)
-files = st.file_uploader('Sheet music', type=['mxl', 'musicxml', 'xml'], accept_multiple_files=True)
+files = st.file_uploader('Sheet music', type=['mxl', 'musicxml', 'xml', 'mid', 'midi'], accept_multiple_files=True, max_upload_size=10)
 
-if st.button('Convert', disabled=not files):
+st.caption('MIDI: the highest track is used as the melody, and back-to-back repeats are folded. '
+           'Sheet music files give the most faithful result.')
+if st.button('Convert', type='primary', disabled=not files):
     made, used = {}, set()
-    with tempfile.TemporaryDirectory() as tmp:
+    with st.spinner('Converting...'), tempfile.TemporaryDirectory() as tmp:
         for i, f in enumerate(files):
             source = Path(tmp, str(i), Path(f.name).name)
             source.parent.mkdir()

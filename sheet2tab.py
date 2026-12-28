@@ -4,9 +4,11 @@ from collections import defaultdict, namedtuple
 from pathlib import Path
 import music21 as m21
 
+import midi
+
 KEYS = ['C', 'Db', 'D', 'Eb', 'E', 'F', 'F#', 'G', 'Ab', 'A', 'Bb', 'B']
 STYLES = ['Rhythm + tab', 'Notes + tab']
-EXTS = ('.mxl', '.musicxml', '.xml')
+EXTS = ('.mxl', '.musicxml', '.xml', '.mid', '.midi')
 DIATONIC = ("1 (1') (1) 1o 2 (2'') (2') 3 (3''') (3'') (3') (3) 4 (4') (4) 4o 5 (5) 5o 6 (6') "
             "(6) 6o (7) 7 (7o) (8) 8' 8 (9) 9' 9 (9o) (10) 10'' 10' 10 (10o)").split()
 DYNAMICS = {'f': .4, 'ff': .7, 'fff': 1, 'ffff': 1}
@@ -53,7 +55,9 @@ def harmonica(kind, key, octave=None):
 
 def read(path, notes_view):
     """First staff, first voice, top notes -> (clean score, notes needing tab)."""
-    parts = m21.converter.parse(str(path)).getElementsByClass(m21.stream.Part)
+    is_midi = Path(path).suffix.lower() in ('.mid', '.midi')
+    source = midi.load(path) if is_midi else m21.converter.parse(str(path))
+    parts = source.getElementsByClass(m21.stream.Part)
     if not parts:
         raise ValueError('no staff found')
     staff, part, targets = parts[0], m21.stream.Part(id='tab'), []
@@ -455,7 +459,7 @@ def desktop():
 def main():
     import json, os, subprocess
     import tkinter as tk
-    from tkinter import filedialog, font, ttk
+    from tkinter import filedialog, ttk
 
     memory = Path.home() / '.sheet2tab.json'
     try:
@@ -608,15 +612,15 @@ def main():
         return saved.get('last', str(Path.home()))
 
     def add_files(*_):
-        add(filedialog.askopenfilenames(initialdir=start_dir(), filetypes=[('MusicXML', EXTS)]))
+        add(filedialog.askopenfilenames(initialdir=start_dir(), filetypes=[('Music files', EXTS)]))
 
     def add_folder():
         chosen = filedialog.askdirectory(initialdir=start_dir())
         if chosen:
-            found = sorted(p for p in Path(chosen).iterdir() if p.suffix.lower() in EXTS[:2])
+            found = sorted(p for p in Path(chosen).iterdir() if p.suffix.lower() in EXTS[:2] + EXTS[3:])
             add(found)
             if not found:
-                say('No .mxl or .musicxml files in that folder.')
+                say('No sheet music or MIDI files in that folder.')
 
     def remove(*_):
         for i in reversed(listbox.curselection()):

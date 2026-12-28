@@ -1,6 +1,6 @@
 # Sheet2Tab
 
-Turns MusicXML sheet music (`.mxl`, `.musicxml`) into chromatic or diatonic harmonica tab.
+Turns MusicXML sheet music (`.mxl`, `.musicxml`) or MIDI (`.mid`) into chromatic or diatonic harmonica tab.
 
 Notation: `4` blow, `(4)` draw, `*` slide in.
 
@@ -13,3 +13,7 @@ Notation: `4` blow, `(4)` draw, `*` slide in.
 ## Your own rules
 
 Click **Show rules file** in the program. Rules files are Python code, so only use ones from people you trust.
+
+## MIDI files
+
+The highest track is treated as the melody. Passages of 4, 8, 12... bars played twice in a row become repeats. D.C. and D.S. jumps are not recreated.

@@ -1,5 +1,5 @@
-music21
-streamlit
-verovio
-svglib
-reportlab
+music21==10.5.3
+streamlit==1.69.0
+verovio==6.5.0
+svglib==2.6.0
+reportlab==5.1.3
