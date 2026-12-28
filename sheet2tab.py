@@ -1,5 +1,5 @@
 """Sheet2Tab: MusicXML to harmonica tab. Notation: n blow, (n) draw, * slide in."""
-import copy, os, shutil, subprocess, sys, tempfile
+import copy, io, re, sys, zipfile
 from collections import defaultdict, namedtuple
 from pathlib import Path
 import music21 as m21
@@ -361,41 +361,47 @@ def check(source, kind='Chromatic', key='C', octave=None, transpose=0):
 
 
 SAVE_AS = ['PDF', 'PDF + MXL', 'MXL']
-# MuseScore style: a little more room between the notes and the tab (in staff spaces)
-PDF_STYLE = ('<?xml version="1.0"?><museScore version="3.02"><Style>'
-             '<lyricsMinTopDistance>2.8</lyricsMinTopDistance><lyricsPosBelow x="0" y="3.6"/>'
-             '</Style></museScore>')
-
-
-def find_musescore():
-    for name in ('MuseScore4', 'MuseScore3', 'mscore4', 'mscore', 'musescore3', 'mscore3', 'musescore'):
-        if shutil.which(name):
-            return shutil.which(name)
-    spots = [Path('/Applications').glob('MuseScore*.app/Contents/MacOS/mscore')]
-    spots += [Path(os.environ[v]).glob('MuseScore*/bin/MuseScore*.exe')
-              for v in ('ProgramFiles', 'ProgramFiles(x86)') if v in os.environ]
-    found = sorted((p for spot in spots for p in spot), reverse=True)
-    return str(found[0]) if found else None
+def to_pdf(mxl, pdf):
+    """Engrave a converted .mxl as a Letter-size PDF using only Python packages."""
+    import verovio
+    from reportlab.graphics import renderPDF
+    from reportlab.pdfgen import canvas
+    from svglib.svglib import svg2rlg
+    with zipfile.ZipFile(mxl) as z:
+        xml = z.read(next(n for n in z.namelist() if not n.startswith('META'))).decode()
+    # The title and tempo are written by hand: the SVG converter garbles them
+    speed = re.search(r'<per-minute>([^<]+)<', xml)
+    xml = re.sub(r'<direction\b(?:(?!</direction>).)*?<metronome.*?</direction>', '', xml, flags=re.S)
+    engraver = verovio.toolkit()
+    engraver.setOptions({'pageWidth': 2159, 'pageHeight': 2794, 'scale': 100, 'pageMarginTop': 220,
+                         'header': 'none', 'footer': 'none', 'lyricTopMinMargin': 3.0, 'spacingSystem': 8})
+    if not engraver.loadData(xml):
+        raise RuntimeError('Could not draw the PDF. Try saving as MXL.')
+    page = canvas.Canvas(str(pdf), pagesize=(612, 792))
+    for number in range(1, engraver.getPageCount() + 1):
+        # nudge every tab down a little, clear of triplet brackets
+        svg = engraver.renderToSVG(number).replace('class="verse"', 'class="verse" transform="translate(0,90)"')
+        drawing = svg2rlg(io.BytesIO(svg.encode()))
+        page.saveState()
+        page.scale(612 / drawing.width, 792 / drawing.height)
+        renderPDF.draw(drawing, page, 0, 0)
+        page.restoreState()
+        if number == 1:
+            page.setFont('Times-Roman', 20)
+            page.drawCentredString(306, 752, Path(mxl).stem)
+            if speed:
+                page.setFont('Times-Roman', 11)
+                page.drawString(40, 734, f'Tempo: {speed[1]} BPM')
+        page.showPage()
+    page.save()
 
 
 def export(mxl, save_as):
     """Return the saved files for one converted song, making a PDF if asked."""
     if save_as == 'MXL':
         return [mxl]
-    program, pdf = find_musescore(), mxl.with_suffix('.pdf')
-    if not program:
-        raise RuntimeError('PDF needs MuseScore (free at musescore.org). The .mxl file was saved.')
-    pdf.unlink(missing_ok=True)
-    env = dict(os.environ)
-    if sys.platform.startswith('linux'):
-        env['QT_QPA_PLATFORM'] = 'offscreen'
-    with tempfile.TemporaryDirectory() as tmp:
-        style = Path(tmp, 'gap.mss')
-        style.write_text(PDF_STYLE)
-        subprocess.run([program, '-S', str(style), '-o', str(pdf), str(mxl)],
-                       env=env, capture_output=True, timeout=180)
-    if not pdf.exists():
-        raise RuntimeError('MuseScore could not make the PDF. The .mxl file was saved.')
+    pdf = mxl.with_suffix('.pdf')
+    to_pdf(mxl, pdf)
     if save_as == 'PDF':
         mxl.unlink()
         return [pdf]

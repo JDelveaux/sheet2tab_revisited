@@ -18,8 +18,8 @@ save_as = st.selectbox('Save as', s2t.SAVE_AS)
 files = st.file_uploader('Sheet music', type=['mxl', 'musicxml', 'xml'], accept_multiple_files=True)
 
 if st.button('Convert', disabled=not files):
-    data, used, done = io.BytesIO(), set(), 0
-    with tempfile.TemporaryDirectory() as tmp, zipfile.ZipFile(data, 'w') as bundle:
+    made, used = {}, set()
+    with tempfile.TemporaryDirectory() as tmp:
         for i, f in enumerate(files):
             source = Path(tmp, str(i), Path(f.name).name)
             source.parent.mkdir()
@@ -27,16 +27,21 @@ if st.button('Convert', disabled=not files):
             target = s2t.free_name(tmp, source, used)
             try:
                 st.text(s2t.convert(source, target, kind, key, None if octave == 'Auto' else octave,
-                                     int(shift), style, weights).replace(' (click one to use it)', ''))
+                                    int(shift), style, weights).replace(' (click one to use it)', ''))
                 try:
                     saved = s2t.export(target, save_as)
                 except Exception as e:
-                    st.warning(f'{f.name}: {e}')
+                    st.warning(f'{f.name}: PDF failed ({e})')
                     saved = [target]
-                for path in saved:
-                    bundle.write(path, path.name)
-                done += 1
+                made.update({path.name: path.read_bytes() for path in saved})
             except Exception as e:
                 st.error(f'{f.name}: {e}')
-    if done:
-        st.download_button('Download tabs (.zip)', data.getvalue(), 'HarmonicaTabs.zip')
+    if len(made) == 1:  # a single file downloads as itself, no zip
+        (name, data), = made.items()
+        st.download_button(f'Download {name}', data, name)
+    elif made:
+        data = io.BytesIO()
+        with zipfile.ZipFile(data, 'w') as bundle:
+            for name, content in made.items():
+                bundle.writestr(name, content)
+        st.download_button('Download all (.zip)', data.getvalue(), 'HarmonicaTabs.zip')

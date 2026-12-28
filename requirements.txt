@@ -1,2 +1,5 @@
 music21
 streamlit
+verovio
+svglib
+reportlab
